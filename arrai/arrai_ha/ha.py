@@ -119,6 +119,25 @@ class HomeAssistant:
         parsed = yaml.safe_load(body[body.index("\n") + 1:]) if "\n" in body else None
         return parsed if isinstance(parsed, list) else []
 
+    async def climate_details(self) -> dict[str, dict]:
+        """name -> what a thermostat allows (limits, step) and is doing.
+
+        Assist leaves these out and `/api/states` has them, but it also lists
+        what is not shared. So only a name that one thermostat has is answered:
+        then it cannot describe a hidden one in place of a shared one.
+        """
+        try:
+            status, states = await self._request("GET", "/api/states")
+        except HaError:
+            return {}
+        found: dict[str, dict | None] = {}
+        for s in states if status == 200 and isinstance(states, list) else []:
+            if str(s.get("entity_id", "")).startswith("climate."):
+                attributes = s.get("attributes") or {}
+                name = str(attributes.get("friendly_name", "")).strip()
+                found[name] = None if name in found else attributes
+        return {name: a for name, a in found.items() if a}
+
 
 def _error_text(text: str) -> str:
     try:

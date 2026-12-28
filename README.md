@@ -33,6 +33,7 @@ Home Assistant 2026.8 or newer is required.
 ## What Arrai can do in your home
 
 * It sees only what you exposed to Assist (Settings, Voice assistants, Expose).
+* For the card of your home in a chat it reads the state of those devices, plus the limits of the shared thermostats.
 * It can only ask for the operations listed in [`ops.py`](arrai/arrai_ha/ops.py). The module refuses anything else.
 * Locks, gates, garage and other doors, and valves work only through one separate operation, and Arrai asks you to
   confirm every time. A cover with no device class counts as a door.

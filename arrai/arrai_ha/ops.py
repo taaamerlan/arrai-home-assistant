@@ -6,7 +6,9 @@ operation except `operate_access`, for which Arrai asks the user every time.
 That check runs here, inside the home, on the state Home Assistant reports.
 """
 
+import hashlib
 import os
+from datetime import datetime, timezone
 
 from .ha import HaError, HomeAssistant
 
@@ -16,6 +18,12 @@ ORDINARY_COVERS = {"awning", "blind", "curtain", "damper", "shade", "shutter", "
 # name as the lock beside it, and must not make that name ambiguous.
 READ_ONLY = {"sensor", "binary_sensor", "weather", "sun", "person", "zone", "device_tracker", "calendar", "todo", "event"}
 FULL_DETAIL_LIMIT = 60
+# What the card of the home can draw; the rest (lists, scenes, people) is not a device in a room.
+CARD_DOMAINS = {
+    "light", "switch", "input_boolean", "fan", "climate", "humidifier", "water_heater", "media_player", "cover",
+    "valve", "lock", "vacuum", "alarm_control_panel", "sensor", "binary_sensor",
+}
+CARD_LIMIT = 150
 
 
 def is_access(entity: dict) -> bool:
@@ -124,6 +132,61 @@ async def get_state(ha: HomeAssistant, args: dict) -> dict:
     return out
 
 
+def _access_allowed() -> bool:
+    return os.getenv("ARRAI_ALLOW_ACCESS", "1") == "1"
+
+
+def _numeric(value):
+    """Home Assistant sends whole numbers as text and the others as numbers."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or abs(number) > 1e6:
+        return None
+    return int(number) if number.is_integer() else round(number, 1)
+
+
+def _card_device(entity: dict, climate: dict[str, dict]) -> dict:
+    domain, name = entity["domain"], _names(entity)[1]
+    area = str(entity.get("areas") or "").split(", ")[0]
+    a = entity.get("attributes") or {}
+    brightness = _numeric(a.get("brightness"))
+    more = climate.get(name, {}) if domain == "climate" else {}
+    device = {
+        # Assist addresses a device by these three, so together they are its identity.
+        "id": hashlib.sha256("\0".join((domain, name, area)).encode()).hexdigest()[:12],
+        "name": name[:255], "area": area[:255], "domain": domain,
+        "state": str(entity.get("state"))[:60], "device_class": a.get("device_class"),
+        "access": is_access(entity) or None,
+        "temperature": _numeric(a.get("temperature")),
+        "current_temperature": _numeric(a.get("current_temperature")),
+        "min": _numeric(more.get("min_temp")), "max": _numeric(more.get("max_temp")),
+        "step": _numeric(more.get("target_temp_step")), "action": more.get("hvac_action"),
+        # `brightness_pct` is newer than the oldest Home Assistant we support.
+        "brightness": _numeric(a.get("brightness_pct")) or (brightness and max(1, round(brightness / 2.55))),
+        "position": _numeric(a.get("current_position")), "percentage": _numeric(a.get("percentage")),
+        "humidity": _numeric(a.get("humidity")), "unit": str(a.get("unit_of_measurement") or "")[:20] or None,
+    }
+    return {k: v for k, v in device.items() if v not in (None, "")}
+
+
+async def home_card(ha: HomeAssistant, args: dict) -> dict:
+    """Every shared device as data for the card Arrai draws. Changes nothing."""
+    found = [e for e in await ha.entities() if e.get("domain") in CARD_DOMAINS]
+    found.sort(key=lambda e: e["domain"] in READ_ONLY)  # if some must go, let it be sensors
+    shown = found[:CARD_LIMIT]
+    climate = await ha.climate_details() if any(e["domain"] == "climate" for e in shown) else {}
+    out = {
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "access": _access_allowed(),
+        "devices": [_card_device(e, climate) for e in shown],
+    }
+    if len(found) > CARD_LIMIT:
+        out["left_out"] = len(found) - CARD_LIMIT
+    return out
+
+
 async def turn_on_off(ha: HomeAssistant, args: dict) -> dict:
     if not isinstance(args.get("on"), bool):
         raise HaError("bad_request", "on must be true or false")
@@ -158,7 +221,10 @@ async def set_cover(ha: HomeAssistant, args: dict) -> dict:
     target = await _targets(ha, args, {"cover"})
     if args.get("stop") is True:
         return _done(await ha.call("HassStopMoving", target))
-    return _done(await ha.call("HassSetPosition", target | {"position": int(_number(args, "position", 0, 100))}))
+    position = int(_number(args, "position", 0, 100))
+    if position in (0, 100):  # the same thing, and also works for a cover that has no positions
+        return _done(await ha.call("HassTurnOn" if position else "HassTurnOff", target))
+    return _done(await ha.call("HassSetPosition", target | {"position": position}))
 
 
 async def set_fan(ha: HomeAssistant, args: dict) -> dict:
@@ -194,13 +260,13 @@ async def operate_access(ha: HomeAssistant, args: dict) -> dict:
 
 OPERATIONS = {
     f.__name__: f
-    for f in (get_state, turn_on_off, set_light, set_temperature, set_cover, set_fan, vacuum, operate_access)
+    for f in (get_state, home_card, turn_on_off, set_light, set_temperature, set_cover, set_fan, vacuum, operate_access)
 }
 
 
 async def run(ha: HomeAssistant, op: str, args: dict) -> dict:
     handler = OPERATIONS.get(op) if isinstance(op, str) else None
-    if handler is operate_access and os.getenv("ARRAI_ALLOW_ACCESS", "1") != "1":
+    if handler is operate_access and not _access_allowed():
         raise HaError("access_off", "The owner switched off locks, gates and doors for Arrai in this home")
     if handler is None:
         raise HaError("unknown_operation", f"This version of the Arrai module cannot do '{op}'")

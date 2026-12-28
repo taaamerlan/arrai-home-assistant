@@ -109,3 +109,84 @@ def test_the_link_must_be_encrypted(monkeypatch):
     for url in ("http://ha-mcp.arrai.eu", "ws://ha-mcp.arrai.eu", ""):
         with pytest.raises(SystemExit):
             check_server(url)
+
+
+def test_a_cover_without_positions_can_still_open_and_close():
+    target = {"name": "Blind", "domain": ["cover"]}
+    assert run("set_cover", name="Blind", position=100) == (None, [("HassTurnOn", target)])
+    assert run("set_cover", name="Blind", position=0) == (None, [("HassTurnOff", target)])
+    assert run("set_cover", name="Blind", position=40) == (None, [("HassSetPosition", target | {"position": 40})])
+
+
+class CardHome:
+    def __init__(self, entities, climate=None):
+        self._entities, self._climate = entities, climate or {}
+
+    async def entities(self, **_):
+        return self._entities
+
+    async def climate_details(self):
+        return self._climate
+
+
+def card(entities, climate=None):
+    return asyncio.run(ops.run(CardHome(entities, climate), "home_card", {}))
+
+
+def test_the_card_gets_plain_numbers_and_only_what_it_draws():
+    out = card([
+        {"names": "Lamp, Reading light", "domain": "light", "state": "on", "areas": "Hall, Corridor",
+         "attributes": {"brightness": "128", "effect_list": ["x"] * 50}},
+        {"names": "AC", "domain": "climate", "state": "cool", "attributes": {"temperature": "21", "current_temperature": 23.46}},
+        {"names": "Speed", "domain": "sensor", "state": "nan", "attributes": {"unit_of_measurement": "W", "temperature": "warm"}},
+        {"names": "Shopping", "domain": "todo", "state": "3"},
+    ], {"AC": {"min_temp": 16, "max_temp": 30, "target_temp_step": 0.5, "hvac_action": "idle"}})
+    lamp, ac, speed = out["devices"]
+    assert lamp.pop("id") and ac.pop("id") != speed.pop("id")
+    assert lamp == {"name": "Lamp", "area": "Hall", "domain": "light", "state": "on", "brightness": 50}
+    assert ac == {"name": "AC", "domain": "climate", "state": "cool", "temperature": 21, "current_temperature": 23.5,
+                  "min": 16, "max": 30, "step": 0.5, "action": "idle"}
+    assert speed == {"name": "Speed", "domain": "sensor", "state": "nan", "unit": "W"}
+    assert out["access"] is True and out["at"].endswith("Z")
+
+
+def test_the_card_marks_what_opens_the_home(monkeypatch):
+    monkeypatch.setenv("ARRAI_ALLOW_ACCESS", "0")
+    out = card(HOME)
+    assert {d["name"] for d in out["devices"] if d.get("access")} == {"Garage", "Mystery", "Front door", "Water", "Side"}
+    assert out["access"] is False
+
+
+def test_an_identity_survives_a_new_state_and_tells_twins_apart():
+    twins = [{"names": "Light", "domain": "light", "state": s, "areas": a} for s, a in
+             (("on", "Hall"), ("off", "Hall"), ("on", "Bath"))]
+    first, later, other = (d["id"] for d in card(twins)["devices"])
+    assert first == later != other
+
+
+def test_a_huge_home_loses_sensors_first():
+    many = [{"names": f"S{i}", "domain": "sensor", "state": "1"} for i in range(300)]
+    out = card(many + [{"names": "Lamp", "domain": "light", "state": "on"}])
+    assert len(out["devices"]) == ops.CARD_LIMIT and out["left_out"] == 301 - ops.CARD_LIMIT
+    assert out["devices"][0]["name"] == "Lamp"
+
+
+@pytest.mark.parametrize("answer,expected", [
+    ((200, [{"entity_id": "climate.a", "attributes": {"friendly_name": "AC", "min_temp": 16}},
+            {"entity_id": "climate.b", "attributes": {"friendly_name": "Twin", "min_temp": 1}},
+            {"entity_id": "climate.c", "attributes": {"friendly_name": "Twin", "min_temp": 2}},
+            {"entity_id": "light.d", "attributes": {"friendly_name": "Lamp"}}]), {"AC"}),
+    ((403, "no"), set()),
+    (HaError("ha_unreachable", "gone"), set()),
+])
+def test_thermostat_limits_are_taken_only_from_an_unmistakable_name(answer, expected):
+    from arrai_ha.ha import HomeAssistant
+    home = HomeAssistant(None, "http://ha", "t")
+
+    async def request(method, path, body=None):
+        if isinstance(answer, HaError):
+            raise answer
+        return answer
+
+    home._request = request
+    assert set(asyncio.run(home.climate_details())) == expected
