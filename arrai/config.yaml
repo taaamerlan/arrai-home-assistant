@@ -1,0 +1,21 @@
+name: Arrai
+version: "0.1.0"
+slug: arrai
+description: Lets the Arrai assistant see and control the devices you share with it
+url: https://github.com/taaamerlan/arrai-home-assistant
+image: ghcr.io/taaamerlan/arrai-home-assistant
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+homeassistant: "2026.8.0"
+homeassistant_api: true
+options:
+  code: ""
+  allow_access: true
+schema:
+  code: str
+  allow_access: bool
+  server: url?

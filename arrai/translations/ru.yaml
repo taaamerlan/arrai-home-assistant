@@ -1,0 +1,10 @@
+configuration:
+  code:
+    name: Код из Arrai
+    description: Откройте Arrai, в настройках подключите Home Assistant и введите показанный код. Вводите только код из своего аккаунта Arrai.
+  allow_access:
+    name: Замки и ворота
+    description: Разрешить Arrai открывать замки, ворота, двери и краны. Каждый раз он спрашивает вас. Выключите, чтобы запретить совсем.
+  server:
+    name: Сервер
+    description: Оставьте пустым.
