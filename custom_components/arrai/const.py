@@ -1,0 +1,5 @@
+DOMAIN = "arrai"
+CONF_SERVER = "server"
+CONF_TOKEN = "token"
+CONF_HOME_URL = "home_url"
+CONF_ALLOW_ACCESS = "allow_access"

@@ -1,0 +1,59 @@
+{
+  "title": "Arrai",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Conectar Arrai",
+        "description": "Arrai solo verá y controlará los dispositivos que compartas con Assist (Configuración, Asistentes de voz, Exponer).\n\nDespués Arrai se abre en otra pestaña. Confirma allí y listo.",
+        "data": {
+          "allow_access": "Cerraduras y portones"
+        },
+        "data_description": {
+          "allow_access": "Permitir que Arrai abra cerraduras, portones, puertas y válvulas. Te pregunta cada vez. Desactívalo para prohibirlo del todo."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avanzado",
+            "data": {
+              "server": "Servidor"
+            },
+            "data_description": {
+              "server": "Déjalo como está."
+            }
+          }
+        }
+      },
+      "again": {
+        "title": "Conectar Arrai de nuevo",
+        "description": "Esta casa ya no está conectada a una cuenta de Arrai, o quieres usar otra. Arrai se abre en otra pestaña: confirma allí."
+      },
+      "link": {
+        "title": "Confirma en Arrai",
+        "description": "Pulsa «Conectar esta casa» en Arrai y vuelve aquí."
+      }
+    },
+    "error": {
+      "cannot_connect": "Arrai no responde. Comprueba la conexión a internet e inténtalo de nuevo.",
+      "bad_server": "La dirección del servidor debe empezar por https://"
+    },
+    "abort": {
+      "not_confirmed": "No se confirmó el enlace en 30 minutos. Empieza de nuevo.",
+      "already_configured": "Arrai ya está conectado.",
+      "reauth_successful": "Arrai vuelve a estar conectado.",
+      "reconfigure_successful": "Arrai vuelve a estar conectado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ajustes de Arrai",
+        "data": {
+          "allow_access": "Cerraduras y portones"
+        },
+        "data_description": {
+          "allow_access": "Permitir que Arrai abra cerraduras, portones, puertas y válvulas. Te pregunta cada vez. Desactívalo para prohibirlo del todo."
+        }
+      }
+    }
+  }
+}

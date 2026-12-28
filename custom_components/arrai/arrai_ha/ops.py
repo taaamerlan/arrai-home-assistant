@@ -7,10 +7,9 @@ That check runs here, inside the home, on the state Home Assistant reports.
 """
 
 import hashlib
-import os
 from datetime import datetime, timezone
 
-from .ha import HaError, HomeAssistant
+from .ha import HaError, Home
 
 ACCESS_DOMAINS = {"lock", "valve", "alarm_control_panel"}
 ORDINARY_COVERS = {"awning", "blind", "curtain", "damper", "shade", "shutter", "window"}
@@ -45,7 +44,7 @@ def _label(entity: dict) -> str:
     return f"{entity.get('names')} ({entity.get('domain')}{', ' + str(area) if area else ''})"
 
 
-async def _one(ha: HomeAssistant, args: dict, domains: set[str] | None) -> dict:
+async def _one(ha: Home, args: dict, domains: set[str] | None) -> dict:
     """Exactly one shared entity for the name, or an error that says why not."""
     name = str(args.get("name") or "").strip()
     if not name:
@@ -68,7 +67,7 @@ async def _one(ha: HomeAssistant, args: dict, domains: set[str] | None) -> dict:
     return found[0]
 
 
-async def _targets(ha: HomeAssistant, args: dict, domains: set[str] | None) -> dict:
+async def _targets(ha: Home, args: dict, domains: set[str] | None) -> dict:
     """Arguments naming the target for an intent. Never an access device."""
     if args.get("name"):
         entity = await _one(ha, args, domains)
@@ -113,7 +112,7 @@ def _done(data: dict) -> dict:
     return out
 
 
-async def get_state(ha: HomeAssistant, args: dict) -> dict:
+async def get_state(ha: Home, args: dict) -> dict:
     found = await ha.entities(name=args.get("name"), area=args.get("area"), domain=args.get("domain"))
     brief = len(found) > FULL_DETAIL_LIMIT
     devices = []
@@ -130,10 +129,6 @@ async def get_state(ha: HomeAssistant, args: dict) -> dict:
     if not devices:
         out["note"] = "Nothing shared with Assist in Home Assistant matches."
     return out
-
-
-def _access_allowed() -> bool:
-    return os.getenv("ARRAI_ALLOW_ACCESS", "1") == "1"
 
 
 def _numeric(value):
@@ -171,7 +166,7 @@ def _card_device(entity: dict, climate: dict[str, dict]) -> dict:
     return {k: v for k, v in device.items() if v not in (None, "")}
 
 
-async def home_card(ha: HomeAssistant, args: dict) -> dict:
+async def home_card(ha: Home, args: dict) -> dict:
     """Every shared device as data for the card Arrai draws. Changes nothing."""
     found = [e for e in await ha.entities() if e.get("domain") in CARD_DOMAINS]
     found.sort(key=lambda e: e["domain"] in READ_ONLY)  # if some must go, let it be sensors
@@ -179,7 +174,7 @@ async def home_card(ha: HomeAssistant, args: dict) -> dict:
     climate = await ha.climate_details() if any(e["domain"] == "climate" for e in shown) else {}
     out = {
         "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "access": _access_allowed(),
+        "access": ha.allow_access,
         "devices": [_card_device(e, climate) for e in shown],
     }
     if len(found) > CARD_LIMIT:
@@ -187,7 +182,7 @@ async def home_card(ha: HomeAssistant, args: dict) -> dict:
     return out
 
 
-async def turn_on_off(ha: HomeAssistant, args: dict) -> dict:
+async def turn_on_off(ha: Home, args: dict) -> dict:
     if not isinstance(args.get("on"), bool):
         raise HaError("bad_request", "on must be true or false")
     target = await _targets(ha, args, None)
@@ -196,7 +191,7 @@ async def turn_on_off(ha: HomeAssistant, args: dict) -> dict:
     return _done(await ha.call("HassTurnOn" if args["on"] else "HassTurnOff", target))
 
 
-async def set_light(ha: HomeAssistant, args: dict) -> dict:
+async def set_light(ha: Home, args: dict) -> dict:
     target = await _targets(ha, args, {"light"})
     change = {}
     if args.get("brightness") is not None:
@@ -210,14 +205,14 @@ async def set_light(ha: HomeAssistant, args: dict) -> dict:
     return _done(await ha.call("HassLightSet", target | change))
 
 
-async def set_temperature(ha: HomeAssistant, args: dict) -> dict:
+async def set_temperature(ha: Home, args: dict) -> dict:
     value = _number(args, "temperature", -30, 120)
     target = await _targets(ha, args, {"climate"})
     del target["domain"]  # this intent has no such argument
     return _done(await ha.call("HassClimateSetTemperature", target | {"temperature": value}))
 
 
-async def set_cover(ha: HomeAssistant, args: dict) -> dict:
+async def set_cover(ha: Home, args: dict) -> dict:
     target = await _targets(ha, args, {"cover"})
     if args.get("stop") is True:
         return _done(await ha.call("HassStopMoving", target))
@@ -227,20 +222,20 @@ async def set_cover(ha: HomeAssistant, args: dict) -> dict:
     return _done(await ha.call("HassSetPosition", target | {"position": position}))
 
 
-async def set_fan(ha: HomeAssistant, args: dict) -> dict:
+async def set_fan(ha: Home, args: dict) -> dict:
     speed = int(_number(args, "speed", 0, 100))
     target = await _targets(ha, args, {"fan"})
     return _done(await ha.call("HassFanSetSpeed", target | {"percentage": speed}))
 
 
-async def vacuum(ha: HomeAssistant, args: dict) -> dict:
+async def vacuum(ha: Home, args: dict) -> dict:
     tool = {"start": "HassVacuumStart", "return": "HassVacuumReturnToBase"}.get(args.get("action"))
     if tool is None:
         raise HaError("bad_request", "action must be start or return")
     return _done(await ha.call(tool, await _targets(ha, args, {"vacuum"})))
 
 
-async def operate_access(ha: HomeAssistant, args: dict) -> dict:
+async def operate_access(ha: Home, args: dict) -> dict:
     """The one operation that opens things. Arrai confirms each call with the user."""
     action = args.get("action")
     entity = await _one(ha, args, {"lock", "valve", "cover"})
@@ -264,9 +259,9 @@ OPERATIONS = {
 }
 
 
-async def run(ha: HomeAssistant, op: str, args: dict) -> dict:
+async def run(ha: Home, op: str, args: dict) -> dict:
     handler = OPERATIONS.get(op) if isinstance(op, str) else None
-    if handler is operate_access and not _access_allowed():
+    if handler is operate_access and not ha.allow_access:
         raise HaError("access_off", "The owner switched off locks, gates and doors for Arrai in this home")
     if handler is None:
         raise HaError("unknown_operation", f"This version of the Arrai module cannot do '{op}'")

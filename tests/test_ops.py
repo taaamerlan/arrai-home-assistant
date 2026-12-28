@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "arrai"))
+ROOT = Path(__file__).parent.parent
+sys.path[:0] = [str(ROOT / "arrai"), str(ROOT / "custom_components" / "arrai")]
 
 from arrai_ha import ops  # noqa: E402
 from arrai_ha.ha import HaError  # noqa: E402
@@ -27,6 +28,8 @@ HOME = [
 
 
 class FakeHome:
+    allow_access = True
+
     def __init__(self):
         self.calls = []
 
@@ -94,7 +97,7 @@ def test_an_alias_cannot_lead_to_a_gate_with_the_same_main_name():
 
 
 def test_the_owner_can_forbid_access_in_the_home(monkeypatch):
-    monkeypatch.setenv("ARRAI_ALLOW_ACCESS", "0")
+    monkeypatch.setattr(FakeHome, "allow_access", False)
     assert run("operate_access", name="Garage", action="open") == ("access_off", [])
 
 
@@ -103,11 +106,10 @@ def test_only_text_gets_through(args):
     assert run("turn_on_off", on=True, **args) == ("bad_request", [])
 
 
-def test_the_link_must_be_encrypted(monkeypatch):
+def test_the_link_must_be_encrypted():
     from arrai_ha.link import check_server
-    monkeypatch.delenv("ARRAI_INSECURE", raising=False)
-    for url in ("http://ha-mcp.arrai.eu", "ws://ha-mcp.arrai.eu", ""):
-        with pytest.raises(SystemExit):
+    for url in ("http://ha-mcp.arrai.eu", "ws://ha-mcp.arrai.eu", "http://127.0.0.1.evil.example:1", ""):
+        with pytest.raises(ValueError):
             check_server(url)
 
 
@@ -119,6 +121,8 @@ def test_a_cover_without_positions_can_still_open_and_close():
 
 
 class CardHome:
+    allow_access = True
+
     def __init__(self, entities, climate=None):
         self._entities, self._climate = entities, climate or {}
 
@@ -151,7 +155,7 @@ def test_the_card_gets_plain_numbers_and_only_what_it_draws():
 
 
 def test_the_card_marks_what_opens_the_home(monkeypatch):
-    monkeypatch.setenv("ARRAI_ALLOW_ACCESS", "0")
+    monkeypatch.setattr(CardHome, "allow_access", False)
     out = card(HOME)
     assert {d["name"] for d in out["devices"] if d.get("access")} == {"Garage", "Mystery", "Front door", "Water", "Side"}
     assert out["access"] is False
@@ -180,8 +184,8 @@ def test_a_huge_home_loses_sensors_first():
     (HaError("ha_unreachable", "gone"), set()),
 ])
 def test_thermostat_limits_are_taken_only_from_an_unmistakable_name(answer, expected):
-    from arrai_ha.ha import HomeAssistant
-    home = HomeAssistant(None, "http://ha", "t")
+    from ha_http import HttpHome
+    home = HttpHome(None, "http://ha", "t")
 
     async def request(method, path, body=None):
         if isinstance(answer, HaError):

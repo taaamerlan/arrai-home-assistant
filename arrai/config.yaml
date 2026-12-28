@@ -1,5 +1,5 @@
 name: Arrai
-version: "0.2.0"
+version: "0.3.0"
 slug: arrai
 description: Lets the Arrai assistant see and control the devices you share with it
 url: https://github.com/taaamerlan/arrai-home-assistant
@@ -12,10 +12,11 @@ startup: application
 boot: auto
 homeassistant: "2026.8.0"
 homeassistant_api: true
+ingress: true
+panel_icon: mdi:robot-outline
 options:
-  code: ""
   allow_access: true
 schema:
-  code: str
+  code: str?
   allow_access: bool
   server: url?

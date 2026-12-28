@@ -1,0 +1,59 @@
+{
+  "title": "Arrai",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Arrai",
+        "description": "Arrai will see and control only the devices you share with Assist (Settings, Voice assistants, Expose).\n\nNext, Arrai opens in a new tab. Confirm there, and you are done.",
+        "data": {
+          "allow_access": "Locks and gates"
+        },
+        "data_description": {
+          "allow_access": "Let Arrai open locks, gates, doors and valves. It asks you every time. Switch off to forbid it completely."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "server": "Server"
+            },
+            "data_description": {
+              "server": "Leave as it is."
+            }
+          }
+        }
+      },
+      "again": {
+        "title": "Connect Arrai again",
+        "description": "This home is no longer connected to an Arrai account, or you want another one. Arrai opens in a new tab: confirm there."
+      },
+      "link": {
+        "title": "Confirm in Arrai",
+        "description": "Press “Connect this home” in Arrai, then come back here."
+      }
+    },
+    "error": {
+      "cannot_connect": "Arrai does not answer. Check the internet connection and try again.",
+      "bad_server": "The server address must start with https://"
+    },
+    "abort": {
+      "not_confirmed": "The link was not confirmed within 30 minutes. Start again.",
+      "already_configured": "Arrai is already connected.",
+      "reauth_successful": "Arrai is connected again.",
+      "reconfigure_successful": "Arrai is connected again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Arrai settings",
+        "data": {
+          "allow_access": "Locks and gates"
+        },
+        "data_description": {
+          "allow_access": "Let Arrai open locks, gates, doors and valves. It asks you every time. Switch off to forbid it completely."
+        }
+      }
+    }
+  }
+}

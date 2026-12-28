@@ -1,7 +1,7 @@
 configuration:
   code:
-    name: Code from Arrai
-    description: Open Arrai, go to Settings, connect Home Assistant and type the code you see. Only use a code from your own Arrai account.
+    name: "Code from Arrai (not needed)"
+    description: "Leave empty: open the web UI of this app and press the button there. A code from your own Arrai account works too."
   allow_access:
     name: Locks and gates
     description: Let Arrai open locks, gates, doors and valves. It asks you every time. Switch off to forbid it completely.

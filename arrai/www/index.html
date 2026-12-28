@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arrai</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+  <main>
+    <img src="icon.png" width="72" height="72" alt="">
+    <h1 id="title"></h1>
+    <p id="text" aria-live="polite"></p>
+    <a id="go" class="btn" target="_blank" rel="noopener" hidden></a>
+    <div id="phone" hidden>
+      <svg id="qr" role="img" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"></rect><path></path></svg>
+      <p id="scan"></p>
+    </div>
+    <button id="again" type="button" hidden></button>
+    <p id="note"></p>
+  </main>
+  <script src="page.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@ name: image
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
       - run: pip install -r arrai/requirements.txt pytest && pytest -q
       - id: version
         run: echo "v=$(grep '^version:' arrai/config.yaml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
-      - run: grep -q "VERSION = \"${{ steps.version.outputs.v }}\"" arrai/arrai_ha/__init__.py
+      - run: grep -q "VERSION = \"${{ steps.version.outputs.v }}\"" custom_components/arrai/arrai_ha/__init__.py
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - if: github.event_name == 'push'
@@ -30,9 +30,11 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v6
         with:
-          context: arrai
+          context: .
+          file: arrai/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
+          # A release comes from main only; dev is for trying things out.
           tags: |
-            ghcr.io/taaamerlan/arrai-home-assistant:${{ steps.version.outputs.v }}
-            ghcr.io/taaamerlan/arrai-home-assistant:latest
+            ${{ github.ref == 'refs/heads/dev' && 'ghcr.io/taaamerlan/arrai-home-assistant:dev' || format('ghcr.io/taaamerlan/arrai-home-assistant:{0}', steps.version.outputs.v) }}
+            ${{ github.ref != 'refs/heads/dev' && 'ghcr.io/taaamerlan/arrai-home-assistant:latest' || '' }}
